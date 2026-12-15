@@ -6,3 +6,4 @@ dist/
 /src/content/docs/packages/*/*
 !/src/content/docs/packages/design-tokens/download.mdx
 /src/data/design-tokens-release.json
+/src/data/sidebar.json

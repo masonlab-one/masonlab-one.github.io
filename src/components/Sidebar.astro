@@ -1,0 +1,152 @@
+---
+// The sidebar shows one package at a time, like the per-product navigation on angular.dev or learn.microsoft.com:
+// a package switcher on top, then that package's Get started / Guides / Reference groups. Pages outside a package
+// (home, all packages) list the packages instead.
+import MobileMenuFooter from 'virtual:starlight/components/MobileMenuFooter';
+import SidebarPersister from '@astrojs/starlight/components/SidebarPersister.astro';
+import SidebarSublist from '@astrojs/starlight/components/SidebarSublist.astro';
+import { packages } from '../data/packages.mjs';
+
+type Entry = { type: 'link'; label: string; href: string; isCurrent: boolean } | { type: 'group'; label: string; entries: Entry[] };
+const { sidebar } = Astro.locals.starlightRoute as unknown as { sidebar: Entry[] };
+const contains = (e: Entry): boolean => (e.type === 'link' ? e.isCurrent : e.entries.some(contains));
+const current = sidebar.find((e) => e.type === 'group' && contains(e)) as Extract<Entry, { type: 'group' }> | undefined;
+const pkg = current && packages.find((p) => p.title === current.label);
+const ecosystems = [...new Set(packages.map((p) => p.ecosystem))];
+---
+
+<SidebarPersister>
+  {
+    current && pkg ? (
+      <>
+        <details class="ml-switch">
+          <summary>
+            <span class="ml-switch-label">Package</span>
+            <span class="ml-switch-name">{pkg.title}</span>
+          </summary>
+          <ul>
+            {packages.map((p) => (
+              <li>
+                <a href={`/packages/${p.id}/`} aria-current={p.id === pkg.id ? 'page' : undefined}>
+                  {p.title}
+                  <small>{p.ecosystem}</small>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
+        <SidebarSublist sublist={current.entries as never} />
+      </>
+    ) : (
+      <nav class="ml-pkglist" aria-label="Packages">
+        <a class="ml-all" href="/packages/">All packages</a>
+        {ecosystems.map((eco) => (
+          <>
+            <p class="ml-eco-head">{eco}</p>
+            <ul>
+              {packages
+                .filter((p) => p.ecosystem === eco)
+                .map((p) => (
+                  <li>
+                    <a href={`/packages/${p.id}/`}>{p.title}</a>
+                  </li>
+                ))}
+            </ul>
+          </>
+        ))}
+      </nav>
+    )
+  }
+</SidebarPersister>
+
+<div class="md:sl-hidden"><MobileMenuFooter /></div>
+
+<style>
+  .ml-switch {
+    position: relative;
+    margin-bottom: 1.25rem;
+  }
+  .ml-switch summary {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.625rem 2.25rem 0.625rem 0.875rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 8px;
+    background: var(--sl-color-bg-sidebar, var(--sl-color-black));
+    cursor: pointer;
+  }
+  .ml-switch summary::-webkit-details-marker {
+    display: none;
+  }
+  .ml-switch summary::after {
+    content: '';
+    position: absolute;
+    right: 0.875rem;
+    top: 1.35rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-right: 2px solid var(--sl-color-gray-3);
+    border-bottom: 2px solid var(--sl-color-gray-3);
+    transform: rotate(45deg);
+  }
+  .ml-switch[open] summary {
+    border-color: var(--sl-color-accent);
+  }
+  .ml-switch-label {
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+  }
+  .ml-switch-name {
+    font-weight: 700;
+    color: var(--sl-color-white);
+  }
+  .ml-switch ul {
+    list-style: none;
+    margin: 0.375rem 0 0;
+    padding: 0.375rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 8px;
+    box-shadow: var(--ml-shadow);
+    background: var(--sl-color-black);
+  }
+  .ml-switch a,
+  .ml-pkglist a {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.375rem 0.625rem;
+    border-radius: 6px;
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+    font-size: var(--sl-text-sm);
+  }
+  .ml-switch a:hover,
+  .ml-pkglist a:hover {
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-white);
+  }
+  .ml-switch a[aria-current='page'] {
+    color: var(--sl-color-accent);
+    font-weight: 700;
+  }
+  .ml-switch small {
+    color: var(--sl-color-gray-3);
+  }
+  .ml-pkglist ul {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1rem;
+  }
+  .ml-all {
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+  }
+  .ml-eco-head {
+    margin: 0.75rem 0 0.25rem 0.625rem;
+    font-size: var(--sl-text-xs);
+    font-weight: 700;
+    color: var(--sl-color-gray-3);
+  }
+</style>

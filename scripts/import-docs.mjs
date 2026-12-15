@@ -25,6 +25,12 @@ const contentRoot = join(root, 'src/content/docs/packages');
 const cacheRoot = join(root, '.cache/repos');
 const committed = new Set(['download.mdx']);
 const pageExtensions = new Set(['.md', '.mdx']);
+/** docs/ page file name -> its path, or null when two pages share the name (filled per package). */
+const pageNames = new Map();
+/** Pages imported for the current package: { slug, title, label?, order, kind, summary }. */
+let pages = [];
+/** Package id -> sidebar groups, written to src/data/sidebar.json for astro.config.mjs. */
+const sidebar = {};
 
 const summary = [];
 for (const pkg of packages) {
@@ -37,12 +43,17 @@ for (const pkg of packages) {
   }
   const readme = join(repoDir, 'README.md');
   const readmeBody = existsSync(readme) ? convertReadme(readFileSync(readme, 'utf8'), pkg.id) : '';
-  writeFileSync(join(target, 'index.md'), overviewPage(pkg, readmeBody));
-  if (!docsDir) {
-    summary.push(`${pkg.id}: no docs/ folder yet`);
-    continue;
+  pages = [];
+  const files = docsDir ? walk(docsDir) : [];
+  pageNames.clear();
+  const seen = new Set();
+  for (const f of files) {
+    const rel = relative(docsDir, f).split('\\').join('/');
+    const name = posix.basename(rel);
+    if (!pageExtensions.has(posix.extname(name).toLowerCase())) continue;
+    pageNames.set(name, seen.has(name) ? null : rel); // null: the name is taken twice, keep both folders
+    seen.add(name);
   }
-  const files = walk(docsDir);
   for (const file of files) {
     const rel = relative(docsDir, file).split('\\').join('/');
     const out = join(target, outputPath(rel));
@@ -53,9 +64,32 @@ for (const pkg of packages) {
       cpSync(file, out);
     }
   }
-  summary.push(`${pkg.id}: ${files.filter((f) => pageExtensions.has(extname(f).toLowerCase())).length} pages`);
+  // The README usually opens with the same sentence as the tagline, which the header card already shows.
+  const intro = readmeBody.split('\n\n')[0].replace(/\s+/g, ' ').trim();
+  const body = intro.slice(0, 40) === pkg.tagline.slice(0, 40) ? readmeBody.slice(readmeBody.indexOf('\n\n') + 2) : readmeBody;
+  writeFileSync(join(target, 'index.md'), overviewPage(pkg, body, pages));
+  sidebar[pkg.id] = sidebarGroups(pkg, pages);
+  summary.push(`${pkg.id}: ${pages.length} pages`);
 }
+writeFileSync(join(root, 'src/data/sidebar.json'), JSON.stringify(sidebar, null, 2) + '\n');
 console.log(summary.join('\n'));
+
+/** The sidebar for one package: Get started, Guides, Reference, each in reading order. */
+function sidebarGroups(pkg, list) {
+  const sorted = [...list].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+  const pick = (kind) => sorted.filter((p) => p.kind === kind).map((p) => ({ slug: p.slug, label: p.label ?? p.title }));
+  const start = [
+    { slug: `packages/${pkg.id}`, label: 'Overview' },
+    ...(pkg.download ? [{ slug: `packages/${pkg.id}/download`, label: 'Download' }] : []),
+    ...pick('intro'),
+    ...pick('start'),
+  ];
+  return [
+    { label: 'Get started', items: start },
+    { label: 'Guides', items: pick('guide') },
+    { label: 'Reference', items: pick('reference') },
+  ].filter((g) => g.items.length);
+}
 
 /** A checkout holding at least README.md and docs/ of the package repository. */
 function locateRepo(id) {
@@ -69,9 +103,8 @@ function locateRepo(id) {
   return repoDir;
 }
 
-/** The package overview: links, install command, then the repository README (plain Markdown, so the table of contents
- *  lists the README's headings). */
-function overviewPage(pkg, readmeBody) {
+/** The package overview: a header card (what it is, install, links), cards into the docs, then the README. */
+function overviewPage(pkg, readmeBody, list) {
   const [primary, ...others] = pkg.registries;
   const link = (href, text, cls) => `<a class="ml-btn ${cls}" href="${href}">${text}</a>`;
   const buttons = [
@@ -82,7 +115,18 @@ function overviewPage(pkg, readmeBody) {
     link(`${repoUrl(pkg.id)}/blob/main/CHANGELOG.md`, 'Changelog', 'ml-btn-minimal'),
   ].filter(Boolean);
   const also = others.length
-    ? `\nAlso on ${registryLabel(primary.url)}: ${others.map((r) => `[\`${r.name}\`](${r.url})`).join(', ')}.\n`
+    ? `<p class="ml-also">Also on ${registryLabel(primary.url)}: ${others.map((r) => `<a href="${r.url}"><code>${esc(r.name)}</code></a>`).join(', ')}</p>`
+    : '';
+  const byKind = (kind) => list.filter((p) => p.kind === kind).sort((a, b) => a.order - b.order);
+  const first = (kind, slugPart) => byKind(kind).find((p) => !slugPart || p.slug.endsWith(slugPart)) ?? byKind(kind)[0];
+  const cards = [
+    ['Get started', 'Install it and get to a first working result, step by step.', first('start')],
+    ['Guides', `${byKind('guide').length} guides, one task each, in the order an app meets them.`, first('guide')],
+    ['API reference', 'Every public type, option and setting in one place.', first('reference', '/reference')],
+    ['Troubleshooting', 'Fixes for the errors people hit first, and common questions.', first('reference', '/troubleshooting')],
+  ].filter(([, , page]) => page);
+  const cardHtml = cards.length
+    ? `<div class="ml-cards">${cards.map(([title, text, page]) => `<a class="ml-card" href="/${page.slug}/"><strong>${title}</strong><span>${text}</span></a>`).join('')}</div>`
     : '';
   return [
     '---',
@@ -94,15 +138,28 @@ function overviewPage(pkg, readmeBody) {
     `editUrl: ${JSON.stringify(`${repoUrl(pkg.id)}/edit/main/README.md`)}`,
     '---',
     '',
+    `<div class="ml-pkg"><p class="ml-pkg-eco">${esc(pkg.ecosystem)}</p><p class="ml-pkg-tagline">${esc(pkg.tagline)}</p>`,
+    '',
     '```sh',
     pkg.install,
     '```',
     '',
-    `<div class="ml-actions">${buttons.join('')}</div>`,
-    also,
-    readmeBody || pkg.tagline,
+    `<div class="ml-actions">${buttons.join('')}</div>${also}</div>`,
+    '',
+    cardHtml,
+    '',
+    readmeBody || '',
     '',
   ].join('\n');
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Markdown inline code and emphasis to HTML, for text placed inside HTML blocks. */
+function inline(s) {
+  return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 }
 
 /** The repository README without its logo, title and badge lines, which the overview page already shows. */
@@ -118,7 +175,16 @@ function convertReadme(source, id) {
       start++;
     } else break;
   }
-  return rewriteLinks(alertsToAsides(lines.slice(start).join('\n')), null, id);
+  // Licence and contributing sections belong on GitHub; the site footer links there.
+  const body = [];
+  let skipping = false;
+  let inFence = false;
+  for (const line of lines.slice(start)) {
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    if (!inFence && /^##\s/.test(line)) skipping = /^##\s+(licen[cs]e|contributing)\b/i.test(line);
+    if (!skipping) body.push(line);
+  }
+  return rewriteLinks(alertsToAsides(body.join('\n')), null, id);
 }
 
 function walk(dir) {
@@ -128,12 +194,15 @@ function walk(dir) {
   });
 }
 
-/** Where a docs/ file lands, relative to the package folder. */
+/** Where a docs/ file lands, relative to the package folder. Pages are flattened (docs/flows/x.md -> x.md) so the
+ *  sidebar lists them in reading order in one list; a name used twice keeps its folder. */
 function outputPath(rel) {
   const isEntry = /^(readme|index)\.mdx?$/i.test(rel);
   if (isEntry) return 'guide.md';
-  if (committed.has(rel)) return `docs-${rel}`;
-  return rel;
+  const name = posix.basename(rel);
+  const flat = pageExtensions.has(posix.extname(name).toLowerCase()) && (pageNames.get(name) ?? rel) === rel;
+  const out = flat ? name : rel;
+  return committed.has(out) ? `docs-${out}` : out;
 }
 
 /** Site URL of a docs/ page. */
@@ -166,10 +235,53 @@ function convert(source, rel, id) {
   }
   title ??= rel.replace(/\.mdx?$/i, '').split('/').pop().replace(/[-_]/g, ' ');
   const isEntry = /^(readme|index)\.mdx?$/i.test(rel);
+  // "_Step N of M_" under the title gives the reading order; pages without it sort after, by name.
+  const stepAt = lines.findIndex((l) => /^_Step (\d+) of (\d+)/.test(l));
+  const step = stepAt >= 0 ? /^_Step (\d+) of (\d+)/.exec(lines[stepAt]) : null;
+  const base = posix.basename(rel).replace(/\.mdx?$/i, '').toLowerCase();
+  const kind = isEntry ? 'intro' : base === 'getting-started' ? 'start' : /^(reference|troubleshooting)$/.test(base) ? 'reference' : 'guide';
+  const kindLabel = { start: 'Get started', guide: 'Guide', reference: 'Reference', intro: 'Introduction' }[kind];
+  if (step) lines[stepAt] = `<p class="ml-meta"><span>${kindLabel}</span><span>Step ${step[1]} of ${step[2]}</span></p>`;
+  const plainTitle = stripMarkdown(title);
+  if (isEntry) title = 'Introduction';
+  pages.push({
+    slug: pageUrl(id, rel).replace(/^\/|\/$/g, ''),
+    title: isEntry ? 'Introduction' : plainTitle,
+    order: isEntry ? 1 : step ? Number(step[1]) + 1 : 1000,
+    kind,
+  });
+  if (isEntry) readingOrderToCards(lines, id);
   const front = ['---', `title: ${JSON.stringify(stripMarkdown(title))}`];
-  if (isEntry) front.push('sidebar:', '  label: Guide', '  order: 1');
+  if (isEntry) front.push('sidebar:', '  label: Introduction', '  order: 1');
+  else if (step) front.push('sidebar:', `  order: ${Number(step[1]) + 1}`);
+  // The page-to-page nav list at the end duplicates Starlight's previous/next links.
+  const nav = lines.findIndex((l) => l.trim() === '<!-- nav -->');
+  if (nav >= 0) {
+    lines.splice(nav);
+    while (lines.length && /^(\s*|---)$/.test(lines.at(-1))) lines.pop();
+    lines.push('');
+  }
   front.push(`editUrl: ${JSON.stringify(`${repoUrl(id)}/edit/main/docs/${rel}`)}`, '---', '');
   return front.join('\n') + rewriteLinks(alertsToAsides(lines.join('\n')), rel, id);
+}
+
+/** The "Reading order" table on the docs entry page becomes numbered cards. */
+function readingOrderToCards(lines, id) {
+  const at = lines.findIndex((l) => /^##\s+Reading order/i.test(l));
+  if (at < 0) return;
+  const tableStart = lines.findIndex((l, i) => i > at && l.trim().startsWith('|'));
+  if (tableStart < 0) return;
+  let end = tableStart;
+  while (end < lines.length && lines[end].trim().startsWith('|')) end++;
+  const rows = lines.slice(tableStart + 2, end).map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
+  const cards = rows
+    .map(([n, page, what]) => {
+      const m = /\[([^\]]+)\]\(([^)]+)\)/.exec(page ?? '');
+      if (!m) return null;
+      return `<a class="ml-step-card" href="${m[2]}"><span class="ml-step-n">${esc(n)}</span><span><strong>${inline(m[1])}</strong><span>${inline(what ?? '')}</span></span></a>`;
+    })
+    .filter(Boolean);
+  if (cards.length === rows.length) lines.splice(tableStart, end - tableStart, `<div class="ml-steps">${cards.join('')}</div>`);
 }
 
 function stripMarkdown(s) {
