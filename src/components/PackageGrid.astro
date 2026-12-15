@@ -1,0 +1,49 @@
+---
+// Card for every package, used on the home page and on /packages/.
+import { packages } from '../data/packages.mjs';
+---
+
+<div class="ml-grid">
+  {
+    packages.map((pkg) => (
+      <a class="ml-card" href={`/packages/${pkg.id}/`}>
+        <span class="ml-eco">{pkg.ecosystem}</span>
+        <strong>{pkg.title}</strong>
+        <span>{pkg.tagline}</span>
+      </a>
+    ))
+  }
+</div>
+
+<style>
+  .ml-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    gap: 1rem;
+  }
+  .ml-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+    margin: 0 !important;
+  }
+  .ml-card:hover {
+    border-color: var(--sl-color-accent);
+    background: var(--sl-color-gray-7, var(--sl-color-gray-6));
+  }
+  .ml-card strong {
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-lg);
+  }
+  .ml-eco {
+    font-size: var(--sl-text-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--sl-color-accent-high);
+  }
+</style>

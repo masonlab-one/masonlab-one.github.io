@@ -1,0 +1,53 @@
+name: site
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Nightly, to pick up docs merged in the package repositories and new design-tokens releases.
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+  # A package repository can trigger a rebuild right away (POST /repos/masonlab-one/masonlab-one.github.io/dispatches).
+  repository_dispatch:
+    types: [docs-updated, release-published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Import docs from the package repositories and the latest design-tokens release
+        run: npm run import
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npm run build
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: site
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

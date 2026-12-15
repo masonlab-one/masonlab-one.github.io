@@ -1,0 +1,280 @@
+---
+// The design-tokens download page body: install commands for the visitor's OS first, then every release binary.
+// Release data comes from src/data/design-tokens-release.json (scripts/fetch-release.mjs, run before each build).
+import { Code } from '@astrojs/starlight/components';
+import release from '../data/design-tokens-release.json';
+import { designTokensLinuxRepo as repo, org } from '../data/packages.mjs';
+
+interface Props {
+  /** install: the per-OS commands; binaries: the release files. The page puts its own headings around them. */
+  part: 'install' | 'binaries';
+}
+const { part } = Astro.props;
+
+const releases = `https://github.com/${org}/design-tokens/releases`;
+const assets: { name: string; url: string; size: number }[] = release.tag ? (release.assets ?? []) : [];
+const find = (test: (name: string) => boolean) => assets.find((a) => test(a.name));
+const mb = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`;
+
+const binaries = [
+  { os: 'windows', arch: 'x64', rid: 'win-x64', label: 'Windows x64' },
+  { os: 'windows', arch: 'arm64', rid: 'win-arm64', label: 'Windows Arm64' },
+  { os: 'macos', arch: 'arm64', rid: 'osx-arm64', label: 'macOS Apple silicon' },
+  { os: 'macos', arch: 'x64', rid: 'osx-x64', label: 'macOS Intel' },
+  { os: 'linux', arch: 'x64', rid: 'linux-x64', label: 'Linux x64 (glibc)' },
+  { os: 'linux', arch: 'arm64', rid: 'linux-arm64', label: 'Linux Arm64 (glibc)' },
+  { os: 'linux', arch: 'x64', rid: 'linux-musl-x64', label: 'Linux x64 (musl, Alpine)' },
+  { os: 'linux', arch: 'arm64', rid: 'linux-musl-arm64', label: 'Linux Arm64 (musl, Alpine)' },
+].map((b) => ({ ...b, asset: find((n) => n.startsWith(`design-tokens-${release.version}-${b.rid}.`)) }));
+
+const linuxPackages = assets.filter((a) => /\.(deb|rpm|apk)$/.test(a.name));
+const checksums = find((n) => n === 'SHA256SUMS');
+
+const platforms = [
+  {
+    id: 'windows',
+    label: 'Windows',
+    options: [
+      { title: 'winget', code: 'winget install MasonLab.DesignTokens' },
+      {
+        title: 'Scoop',
+        code: 'scoop bucket add masonlab https://github.com/masonlab-one/scoop-bucket\nscoop install design-tokens',
+      },
+    ],
+  },
+  {
+    id: 'macos',
+    label: 'macOS',
+    options: [{ title: 'Homebrew', code: 'brew install masonlab-one/tap/design-tokens' }],
+  },
+  {
+    id: 'linux',
+    label: 'Linux',
+    options: [
+      {
+        title: 'Debian, Ubuntu, Mint (apt)',
+        code: [
+          `curl -fsSL ${repo}/masonlab.gpg | sudo tee /usr/share/keyrings/masonlab.gpg > /dev/null`,
+          `echo "deb [signed-by=/usr/share/keyrings/masonlab.gpg] ${repo}/apt stable main" | sudo tee /etc/apt/sources.list.d/design-tokens.list`,
+          'sudo apt update && sudo apt install design-tokens',
+        ].join('\n'),
+      },
+      {
+        title: 'Fedora, RHEL, Rocky, Alma (dnf)',
+        code: `sudo curl -fsSL -o /etc/yum.repos.d/design-tokens.repo ${repo}/rpm/design-tokens.repo\nsudo dnf install design-tokens`,
+      },
+      {
+        title: 'openSUSE (zypper)',
+        code: `sudo zypper addrepo ${repo}/rpm/design-tokens.repo\nsudo zypper install design-tokens`,
+      },
+      { title: 'Arch Linux (AUR)', code: 'yay -S design-tokens-bin' },
+      { title: 'Homebrew on Linux', code: 'brew install masonlab-one/tap/design-tokens' },
+    ],
+  },
+  {
+    id: 'any',
+    label: 'Any OS',
+    options: [
+      { title: '.NET SDK (dotnet tool)', code: 'dotnet tool install --global MasonLab.DesignTokens.Tool' },
+      { title: 'Docker', code: 'docker run --rm -v "$PWD:/work" ghcr.io/masonlab-one/design-tokens build' },
+    ],
+  },
+];
+---
+{part === 'install' && (
+<Fragment>
+
+<p class="ml-detected" data-detected hidden></p>
+
+<div class="ml-tabs" data-tabs>
+  <div role="tablist" aria-label="Operating system">
+    {
+      platforms.map((p, i) => (
+        <button
+          role="tab"
+          type="button"
+          id={`tab-${p.id}`}
+          aria-controls={`panel-${p.id}`}
+          aria-selected={i === 0 ? 'true' : 'false'}
+          tabindex={i === 0 ? 0 : -1}
+          data-os={p.id}
+        >
+          {p.label}
+        </button>
+      ))
+    }
+  </div>
+  {
+    platforms.map((p, i) => (
+      <div role="tabpanel" id={`panel-${p.id}`} aria-labelledby={`tab-${p.id}`} hidden={i !== 0}>
+        {p.options.map((o) => (
+          <>
+            <p class="ml-option">{o.title}</p>
+            <Code code={o.code} lang="sh" />
+          </>
+        ))}
+      </div>
+    ))
+  }
+</div>
+
+</Fragment>
+)}
+{part === 'binaries' && (
+<Fragment><p>
+  Native executables that need no .NET runtime.{' '}
+  {
+    release.tag ? (
+      <>
+        Latest release: <a href={release.url}>{release.tag}</a>
+        {release.publishedAt && <> ({new Date(release.publishedAt).toISOString().slice(0, 10)})</>}.
+      </>
+    ) : (
+      <>
+        See the <a href={releases}>releases page</a> for the files.
+      </>
+    )
+  }
+  {
+    checksums && (
+      <>
+        {' '}Check a download against <a href={checksums.url}>SHA256SUMS</a>.
+      </>
+    )
+  }
+</p>
+
+<table class="ml-binaries">
+  <thead><tr><th>Platform</th><th>File</th><th>Size</th></tr></thead>
+  <tbody>
+    {
+      binaries.map((b) => (
+        <tr data-os={b.os} data-arch={b.arch} data-rid={b.rid}>
+          <td>{b.label}</td>
+          <td>{b.asset ? <a href={b.asset.url}>{b.asset.name}</a> : <a href={releases}>{`${b.rid} on the releases page`}</a>}</td>
+          <td>{b.asset ? mb(b.asset.size) : ''}</td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>
+
+{
+  linuxPackages.length > 0 && (
+    <>
+      <h3>Linux packages</h3>
+      <ul>
+        {linuxPackages.map((a) => (
+          <li>
+            <a href={a.url}>{a.name}</a> ({mb(a.size)})
+          </li>
+        ))}
+      </ul>
+      <p>
+        On Alpine: <code>apk add --allow-untrusted design-tokens_*.apk</code>.
+      </p>
+    </>
+  )
+}
+
+</Fragment>
+)}
+<script>
+  type Arch = 'x64' | 'arm64' | undefined;
+
+  async function detect(): Promise<{ os: string; arch: Arch; label: string }> {
+    const nav = navigator as Navigator & {
+      userAgentData?: { platform?: string; getHighEntropyValues?: (h: string[]) => Promise<{ architecture?: string }> };
+    };
+    const platform = (nav.userAgentData?.platform || navigator.platform || '').toLowerCase();
+    const ua = navigator.userAgent.toLowerCase();
+    const os = /win/.test(platform) || /windows/.test(ua)
+      ? 'windows'
+      : /mac/.test(platform) || /mac os|macintosh/.test(ua)
+        ? 'macos'
+        : /linux|x11|cros/.test(platform + ua) && !/android/.test(ua)
+          ? 'linux'
+          : 'any';
+    let arch: Arch;
+    try {
+      const hints = await nav.userAgentData?.getHighEntropyValues?.(['architecture']);
+      if (hints?.architecture === 'arm') arch = 'arm64';
+      else if (hints?.architecture === 'x86') arch = 'x64';
+    } catch {}
+    if (!arch && /aarch64|arm64/.test(ua)) arch = 'arm64';
+    const names: Record<string, string> = { windows: 'Windows', macos: 'macOS', linux: 'Linux' };
+    return { os, arch, label: names[os] ? `${names[os]}${arch ? ` (${arch})` : ''}` : '' };
+  }
+
+  function select(tabs: HTMLElement, os: string, focus = false) {
+    for (const tab of tabs.querySelectorAll<HTMLButtonElement>('[role=tab]')) {
+      const on = tab.dataset.os === os;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !on;
+      if (on && focus) tab.focus();
+    }
+  }
+
+  const tabs = document.querySelector<HTMLElement>('[data-tabs]')!; // the page always renders the install part
+  const list = [...tabs.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+  tabs.addEventListener('click', (e) => {
+    const tab = (e.target as HTMLElement).closest<HTMLButtonElement>('[role=tab]');
+    if (tab) select(tabs, tab.dataset.os!);
+  });
+  tabs.addEventListener('keydown', (e) => {
+    const i = list.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (step) select(tabs, list[(i + step + list.length) % list.length].dataset.os!, true);
+  });
+
+  detect().then(({ os, arch, label }) => {
+    select(tabs, os);
+    if (label) {
+      const note = document.querySelector<HTMLElement>('[data-detected]')!;
+      note.textContent = `Showing ${label} first. Pick another tab if that's wrong.`;
+      note.hidden = false;
+    }
+    for (const row of document.querySelectorAll<HTMLElement>('.ml-binaries tr[data-os]')) {
+      if (row.dataset.os === os && (!arch || row.dataset.arch === arch) && !row.dataset.rid!.includes('musl')) {
+        row.classList.add('ml-match');
+      }
+    }
+  });
+</script>
+
+<style>
+  [role='tablist'] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    border-bottom: 1px solid var(--sl-color-gray-5);
+  }
+  [role='tab'] {
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    padding: 0.5rem 1rem;
+    color: var(--sl-color-gray-2);
+    font: inherit;
+    cursor: pointer;
+  }
+  [role='tab'][aria-selected='true'] {
+    border-bottom-color: var(--sl-color-accent);
+    color: var(--sl-color-white);
+    font-weight: 600;
+  }
+  .ml-option {
+    font-weight: 600;
+    margin-top: 1.25rem;
+  }
+  .ml-binaries td:last-child {
+    white-space: nowrap;
+  }
+  .ml-detected {
+    color: var(--sl-color-gray-3);
+  }
+  .ml-binaries :global(tr.ml-match) {
+    background: var(--sl-color-accent-low);
+  }
+</style>

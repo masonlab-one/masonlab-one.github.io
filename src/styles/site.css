@@ -1,0 +1,48 @@
+/* MasonLab colours, taken from the logo gradient (violet -> blue -> cyan, lime accent). */
+:root {
+  --sl-color-accent-low: #1e1b4b;
+  --sl-color-accent: #6366f1;
+  --sl-color-accent-high: #c7d2fe;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #e0e7ff;
+  --sl-color-accent: #4f46e5;
+  --sl-color-accent-high: #312e81;
+}
+.ml-gradient {
+  background: linear-gradient(90deg, #8b5cf6, #3b82f6, #06b6d4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Buttons on the package overview pages (plain HTML in generated Markdown, styled like Starlight's LinkButton). */
+.ml-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+}
+.sl-markdown-content .ml-actions .ml-btn {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid transparent;
+  border-radius: 999rem;
+  font-weight: 600;
+  text-decoration: none;
+  line-height: 1.4;
+}
+.sl-markdown-content .ml-actions .ml-btn-primary {
+  background: var(--sl-color-text-accent);
+  color: var(--sl-color-black);
+}
+.sl-markdown-content .ml-actions .ml-btn-secondary {
+  border-color: currentColor;
+  color: var(--sl-color-white);
+}
+.sl-markdown-content .ml-actions .ml-btn-minimal {
+  color: var(--sl-color-white);
+  padding-inline: 0.5rem;
+}
