@@ -25,6 +25,8 @@ const contentRoot = join(root, 'src/content/docs/packages');
 const cacheRoot = join(root, '.cache/repos');
 const committed = new Set(['download.mdx']);
 const pageExtensions = new Set(['.md', '.mdx']);
+/** docs/ page file name -> its path, or null when two pages share the name (filled per package). */
+const pageNames = new Map();
 
 const summary = [];
 for (const pkg of packages) {
@@ -43,6 +45,15 @@ for (const pkg of packages) {
     continue;
   }
   const files = walk(docsDir);
+  pageNames.clear();
+  const seen = new Set();
+  for (const f of files) {
+    const rel = relative(docsDir, f).split('\\').join('/');
+    const name = posix.basename(rel);
+    if (!pageExtensions.has(posix.extname(name).toLowerCase())) continue;
+    pageNames.set(name, seen.has(name) ? null : rel); // null: the name is taken twice, keep both folders
+    seen.add(name);
+  }
   for (const file of files) {
     const rel = relative(docsDir, file).split('\\').join('/');
     const out = join(target, outputPath(rel));
@@ -128,12 +139,15 @@ function walk(dir) {
   });
 }
 
-/** Where a docs/ file lands, relative to the package folder. */
+/** Where a docs/ file lands, relative to the package folder. Pages are flattened (docs/flows/x.md -> x.md) so the
+ *  sidebar lists them in reading order in one list; a name used twice keeps its folder. */
 function outputPath(rel) {
   const isEntry = /^(readme|index)\.mdx?$/i.test(rel);
   if (isEntry) return 'guide.md';
-  if (committed.has(rel)) return `docs-${rel}`;
-  return rel;
+  const name = posix.basename(rel);
+  const flat = pageExtensions.has(posix.extname(name).toLowerCase()) && (pageNames.get(name) ?? rel) === rel;
+  const out = flat ? name : rel;
+  return committed.has(out) ? `docs-${out}` : out;
 }
 
 /** Site URL of a docs/ page. */
@@ -166,8 +180,18 @@ function convert(source, rel, id) {
   }
   title ??= rel.replace(/\.mdx?$/i, '').split('/').pop().replace(/[-_]/g, ' ');
   const isEntry = /^(readme|index)\.mdx?$/i.test(rel);
+  // "_Step N of M_" under the title gives the reading order; pages without it sort after, by name.
+  const step = /^_Step (\d+) of \d+/m.exec(lines.join('\n'));
   const front = ['---', `title: ${JSON.stringify(stripMarkdown(title))}`];
   if (isEntry) front.push('sidebar:', '  label: Guide', '  order: 1');
+  else if (step) front.push('sidebar:', `  order: ${Number(step[1]) + 1}`);
+  // The page-to-page nav list at the end duplicates Starlight's previous/next links.
+  const nav = lines.findIndex((l) => l.trim() === '<!-- nav -->');
+  if (nav >= 0) {
+    lines.splice(nav);
+    while (lines.length && /^(\s*|---)$/.test(lines.at(-1))) lines.pop();
+    lines.push('');
+  }
   front.push(`editUrl: ${JSON.stringify(`${repoUrl(id)}/edit/main/docs/${rel}`)}`, '---', '');
   return front.join('\n') + rewriteLinks(alertsToAsides(lines.join('\n')), rel, id);
 }
