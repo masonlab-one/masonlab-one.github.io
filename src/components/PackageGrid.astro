@@ -1,50 +1,93 @@
 ---
-// Card for every package, used on the home page and on /packages/.
+// Every package as a card, grouped by ecosystem (.NET first). Used on the home page and on /packages/.
 import { packages } from '../data/packages.mjs';
+
+// Few groups with many cards read better than many groups with one card each.
+const group = (p: { ecosystem: string }) => (p.ecosystem.includes('.NET') ? '.NET' : 'Angular and Flutter');
+const ecosystems = [...new Set(packages.map(group))];
 ---
 
-<div class="ml-grid">
-  {
-    packages.map((pkg) => (
-      <a class="ml-card" href={`/packages/${pkg.id}/`}>
-        <span class="ml-eco">{pkg.ecosystem}</span>
-        <strong>{pkg.title}</strong>
-        <span>{pkg.tagline}</span>
-      </a>
-    ))
-  }
-</div>
+{
+  ecosystems.map((eco) => (
+    <section class="ml-eco-group">
+      <h2 class="ml-eco-title">{eco}</h2>
+      <div class="ml-grid">
+        {packages
+          .filter((p) => group(p) === eco)
+          .map((pkg) => (
+            <a class="ml-pcard" href={`/packages/${pkg.id}/`}>
+              <span class="ml-pcard-eco">{pkg.ecosystem}</span>
+              <strong>{pkg.title}</strong>
+              <span class="ml-pcard-text">{pkg.tagline}</span>
+              <code class="ml-pcard-install">{pkg.install}</code>
+            </a>
+          ))}
+      </div>
+    </section>
+  ))
+}
 
 <style>
+  .ml-eco-group + .ml-eco-group {
+    margin-top: 2.5rem;
+  }
+  :global(.sl-markdown-content) h2.ml-eco-title {
+    margin: 0 0 1rem;
+    padding: 0;
+    border: 0;
+    font-size: var(--sl-text-sm);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--sl-color-gray-3);
+  }
   .ml-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
     gap: 1rem;
-  }
-  .ml-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    padding: 1rem 1.25rem;
-    border: 1px solid var(--sl-color-gray-5);
-    border-radius: var(--ml-radius);
-    background: var(--sl-color-black);
-    box-shadow: var(--ml-shadow);
-    transition: border-color var(--ml-transition);
-    color: var(--sl-color-gray-2);
-    text-decoration: none;
     margin: 0 !important;
   }
-  .ml-card:hover {
+  .ml-pcard {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 1.25rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: var(--ml-radius-lg);
+    background: var(--sl-color-black);
+    box-shadow: var(--ml-shadow);
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+    line-height: 1.55;
+    margin: 0 !important;
+    transition:
+      border-color var(--ml-transition),
+      transform var(--ml-transition);
+  }
+  .ml-pcard:hover {
     border-color: var(--sl-color-accent);
+    transform: translateY(-2px);
   }
-  .ml-card strong {
+  .ml-pcard strong {
     color: var(--sl-color-white);
-    font-size: var(--sl-text-lg);
+    font-size: 1.125rem;
   }
-  .ml-eco {
-    font-size: var(--sl-text-sm);
+  .ml-pcard-eco {
+    font-size: var(--sl-text-xs);
     font-weight: 700;
     color: var(--sl-color-accent);
+  }
+  .ml-pcard-text {
+    flex: 1;
+  }
+  .ml-pcard-install {
+    margin-top: 0.25rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: var(--ml-radius);
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-gray-2);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 </style>
