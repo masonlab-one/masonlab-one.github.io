@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.astro/
+.cache/
+# Written by scripts/import-docs.mjs and scripts/fetch-release.mjs before every build.
+/src/content/docs/packages/*/*
+!/src/content/docs/packages/design-tokens/download.mdx
+/src/data/design-tokens-release.json
