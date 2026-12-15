@@ -106,5 +106,6 @@ export const registryLabel = (url) =>
   url.includes('nuget.org') ? 'NuGet' : url.includes('npmjs.com') ? 'npm' : url.includes('pub.dev') ? 'pub.dev' : 'Registry';
 
 // The signed apt/dnf repository that the design-tokens release workflow keeps on that repository's gh-pages branch.
-// Change this together with packaging/linux-repo in masonlab-one/design-tokens if it ever moves.
-export const designTokensLinuxRepo = 'https://masonlab-one.github.io/design-tokens';
+// GitHub serves every project Pages site of the org under this site's custom domain. Change this together with
+// packaging/linux-repo in masonlab-one/design-tokens.
+export const designTokensLinuxRepo = 'https://docs.masonlab.one/design-tokens';

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.3",
+    "@fontsource/lato": "^5.3.1",
     "astro": "^7.5.2",
     "astro-mermaid": "^2.2.2",
     "mermaid": "^11.17.2",

@@ -5,7 +5,7 @@ import mermaid from 'astro-mermaid';
 import { org, packages } from './src/data/packages.mjs';
 
 export default defineConfig({
-  site: 'https://masonlab.one',
+  site: 'https://docs.masonlab.one',
   integrations: [
     // Must come before Starlight so it sees the mermaid code fences first.
     mermaid({ theme: 'default', autoTheme: true }),
@@ -16,6 +16,11 @@ export default defineConfig({
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: `https://github.com/${org}` }],
       customCss: ['./src/styles/site.css'],
+      // Code blocks with the MasonLab corner radius and without the fake terminal window frame.
+      expressiveCode: {
+        styleOverrides: { borderRadius: '6px' },
+        defaultProps: { frame: 'none' },
+      },
       lastUpdated: false,
       sidebar: [
         { label: 'All packages', link: '/packages/' },

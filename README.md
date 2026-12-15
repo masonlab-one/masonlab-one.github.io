@@ -1,10 +1,10 @@
 <p align="center"><img src="https://raw.githubusercontent.com/masonlab-one/masonlab-one.github.io/main/src/assets/logo.png" alt="MasonLab" width="96"></p>
 
-# masonlab.one
+# docs.masonlab.one
 
 [![site](https://github.com/masonlab-one/masonlab-one.github.io/actions/workflows/site.yml/badge.svg?branch=main)](https://github.com/masonlab-one/masonlab-one.github.io/actions/workflows/site.yml)
 
-The source of [masonlab.one](https://masonlab.one): one page per MasonLab package with its install command, registry
+The source of [docs.masonlab.one](https://docs.masonlab.one): one page per MasonLab package with its install command, registry
 and GitHub links, and its guides, plus the download page for the `design-tokens` command. Built with
 [Astro Starlight](https://starlight.astro.build) and served by GitHub Pages.
 

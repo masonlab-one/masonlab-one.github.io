@@ -1,19 +1,116 @@
-/* MasonLab colours, taken from the logo gradient (violet -> blue -> cyan, lime accent). */
+/* The MasonLab theme over Starlight, from the MasonLab design tokens:
+   primary #2563EB with its 50-950 ramp, slate surfaces in light and zinc in dark (primary 400 in dark, for 4.5:1
+   text contrast), Lato 400/700 (self-hosted, no font CDN), radius 4/6/8/12px with 6px on cards and panels. */
+
+@import '@fontsource/lato/latin-400.css';
+@import '@fontsource/lato/latin-700.css';
+
 :root {
-  --sl-color-accent-low: #1e1b4b;
-  --sl-color-accent: #6366f1;
-  --sl-color-accent-high: #c7d2fe;
+  --ml-primary-50: #f4f7fe;
+  --ml-primary-100: #cbdafa;
+  --ml-primary-200: #a1bcf6;
+  --ml-primary-300: #789ef3;
+  --ml-primary-400: #4e81ef;
+  --ml-primary-500: #2563eb;
+  --ml-primary-600: #1f54c8;
+  --ml-primary-700: #1a45a5;
+  --ml-primary-800: #143681;
+  --ml-primary-900: #0f285e;
+  --ml-primary-950: #09193b;
+  --ml-radius-sm: 4px;
+  --ml-radius: 6px;
+  --ml-radius-lg: 8px;
+  --ml-radius-xl: 12px;
+  --ml-shadow: 0 3px 5px rgba(0, 0, 0, 0.02), 0 0 2px rgba(0, 0, 0, 0.05), 0 1px 4px rgba(0, 0, 0, 0.08);
+  --ml-transition: 0.2s;
+
+  --sl-font: Lato, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* Dark (Starlight's default scheme): zinc surfaces, primary 400. */
+  --sl-color-accent-low: var(--ml-primary-900);
+  --sl-color-accent: var(--ml-primary-400);
+  --sl-color-accent-high: var(--ml-primary-100);
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #f4f4f5;
+  --sl-color-gray-2: #e4e4e7;
+  --sl-color-gray-3: #a1a1aa;
+  --sl-color-gray-4: #71717a;
+  --sl-color-gray-5: #3f3f46;
+  --sl-color-gray-6: #27272a;
+  --sl-color-black: #18181b;
+  --ml-ground: #09090b;
 }
+
 :root[data-theme='light'] {
-  --sl-color-accent-low: #e0e7ff;
-  --sl-color-accent: #4f46e5;
-  --sl-color-accent-high: #312e81;
+  /* Light: slate surfaces, primary 500, white text on primary. */
+  --sl-color-accent-low: var(--ml-primary-100);
+  --sl-color-accent: var(--ml-primary-500);
+  --sl-color-accent-high: var(--ml-primary-800);
+  --sl-color-white: #0f172a;
+  --sl-color-gray-1: #1e293b;
+  --sl-color-gray-2: #334155;
+  --sl-color-gray-3: #475569;
+  --sl-color-gray-4: #64748b;
+  --sl-color-gray-5: #cbd5e1;
+  --sl-color-gray-6: #f1f5f9;
+  --sl-color-gray-7: #f8fafc;
+  --sl-color-black: #ffffff;
+  --ml-ground: #f1f5f9;
 }
-.ml-gradient {
-  background: linear-gradient(90deg, #8b5cf6, #3b82f6, #06b6d4);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+
+/* Buttons: the template's 6px corners instead of Starlight's pills. */
+.sl-link-button,
+.sl-markdown-content .ml-actions .ml-btn {
+  border-radius: var(--ml-radius);
+  transition:
+    background-color var(--ml-transition),
+    border-color var(--ml-transition);
+}
+.sl-link-button.primary {
+  background: var(--sl-color-accent);
+  border-color: var(--sl-color-accent);
+  color: var(--sl-color-black);
+}
+:root[data-theme='light'] .sl-link-button.primary {
+  color: #ffffff;
+}
+.sl-link-button.primary:hover {
+  background: var(--ml-primary-600);
+  border-color: var(--ml-primary-600);
+}
+
+/* Asides, search box, cards: 6px corners. */
+.starlight-aside,
+site-search button[data-open-modal],
+.card,
+.sl-link-card {
+  border-radius: var(--ml-radius);
+}
+
+/* Focus ring from the tokens: 1px solid primary, 2px offset. */
+:focus-visible {
+  outline: 1px solid var(--sl-color-accent);
+  outline-offset: 2px;
+}
+
+/* Home page: a full-width band in the brand blue behind the hero. */
+[data-has-hero] .hero {
+  position: relative;
+  isolation: isolate;
+  padding-block: clamp(2.5rem, 6vw, 5rem);
+}
+[data-has-hero] .hero::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--sl-content-pad-y, 1.5rem)) calc(50% - 50vw) 0;
+  z-index: -1;
+  background:
+    radial-gradient(60rem 30rem at 85% 50%, color-mix(in srgb, var(--ml-primary-500) 22%, transparent), transparent),
+    var(--ml-ground);
+  border-bottom: 1px solid var(--sl-color-gray-5);
+}
+[data-has-hero] .hero h1 {
+  line-height: 1.05;
 }
 
 /* Buttons on the package overview pages (plain HTML in generated Markdown, styled like Starlight's LinkButton). */
@@ -29,18 +126,26 @@
   margin: 0;
   padding: 0.5rem 1.25rem;
   border: 1px solid transparent;
-  border-radius: 999rem;
-  font-weight: 600;
+  font-weight: 700;
   text-decoration: none;
   line-height: 1.4;
 }
 .sl-markdown-content .ml-actions .ml-btn-primary {
-  background: var(--sl-color-text-accent);
+  background: var(--sl-color-accent);
   color: var(--sl-color-black);
 }
+:root[data-theme='light'] .sl-markdown-content .ml-actions .ml-btn-primary {
+  color: #ffffff;
+}
+.sl-markdown-content .ml-actions .ml-btn-primary:hover {
+  background: var(--ml-primary-600);
+}
 .sl-markdown-content .ml-actions .ml-btn-secondary {
-  border-color: currentColor;
+  border-color: var(--sl-color-gray-5);
   color: var(--sl-color-white);
+}
+.sl-markdown-content .ml-actions .ml-btn-secondary:hover {
+  border-color: var(--sl-color-accent);
 }
 .sl-markdown-content .ml-actions .ml-btn-minimal {
   color: var(--sl-color-white);
