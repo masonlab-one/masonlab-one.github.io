@@ -3,6 +3,9 @@
 //   node scripts/import-docs.mjs              clones docs/ from GitHub (main branch, sparse and shallow)
 //   DOCS_SOURCE=../repos node ...             reads ../repos/<id>/docs instead (local checkouts)
 //
+// Which repositories are packages, and what their cards say, is found by scripts/discover-packages.mjs and written to
+// src/data/packages.json, which the rest of the site reads through src/data/packages.mjs.
+//
 // For every package it writes src/content/docs/packages/<id>/**: an overview page (index.md: links, install command
 // and the repository README), plus the docs/ pages. These files are not committed (.gitignore lists them) and each run
 // replaces them; hand-written pages such as design-tokens/download.mdx are committed and left alone.
@@ -18,7 +21,8 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { org, packages, registryLabel, repoUrl } from '../src/data/packages.mjs';
+import { describePackage, listRepositories } from './discover-packages.mjs';
+import { org, registryLabel, repoUrl } from '../src/data/packages.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const contentRoot = join(root, 'src/content/docs/packages');
@@ -32,9 +36,16 @@ let pages = [];
 /** Package id -> sidebar groups, written to src/data/sidebar.json for astro.config.mjs. */
 const sidebar = {};
 
+const packages = [];
 const summary = [];
-for (const pkg of packages) {
-  const repoDir = locateRepo(pkg.id);
+for (const repo of await listRepositories(org, root)) {
+  const repoDir = locateRepo(repo.name);
+  const pkg = await describePackage(repo, repoDir, root);
+  if (!pkg) {
+    summary.push(`${repo.name}: skipped, no README.md yet`);
+    continue;
+  }
+  packages.push(pkg);
   const docsDir = existsSync(join(repoDir, 'docs')) ? join(repoDir, 'docs') : null;
   const target = join(contentRoot, pkg.id);
   mkdirSync(target, { recursive: true });
@@ -64,13 +75,18 @@ for (const pkg of packages) {
       cpSync(file, out);
     }
   }
-  // The README usually opens with the same sentence as the tagline, which the header card already shows.
-  const intro = readmeBody.split('\n\n')[0].replace(/\s+/g, ' ').trim();
-  const body = intro.slice(0, 40) === pkg.tagline.slice(0, 40) ? readmeBody.slice(readmeBody.indexOf('\n\n') + 2) : readmeBody;
-  writeFileSync(join(target, 'index.md'), overviewPage(pkg, body, pages));
+  writeFileSync(join(target, 'index.md'), overviewPage(pkg, withoutTagline(readmeBody, pkg), pages));
   sidebar[pkg.id] = sidebarGroups(pkg, pages);
-  summary.push(`${pkg.id}: ${pages.length} pages`);
+  const released = pkg.registries.length ? pkg.registries.map((r) => r.name).join(', ') : 'not released yet';
+  summary.push(`${pkg.id}: ${pages.length} pages (${released})`);
 }
+// Folders of repositories that are gone or no longer listed.
+for (const entry of existsSync(contentRoot) ? readdirSync(contentRoot) : []) {
+  const dir = join(contentRoot, entry);
+  if (!statSync(dir).isDirectory() || packages.some((p) => p.id === entry)) continue;
+  for (const file of readdirSync(dir)) if (!committed.has(file)) rmSync(join(dir, file), { recursive: true, force: true });
+}
+writeFileSync(join(root, 'src/data/packages.json'), JSON.stringify(packages.map(({ taglineSource: _, ...p }) => p), null, 2) + '\n');
 writeFileSync(join(root, 'src/data/sidebar.json'), JSON.stringify(sidebar, null, 2) + '\n');
 console.log(summary.join('\n'));
 
@@ -103,14 +119,22 @@ function locateRepo(id) {
   return repoDir;
 }
 
+/** The README body without the sentence the header card already shows as the tagline. */
+function withoutTagline(body, pkg) {
+  if (!pkg.taglineSource) return body;
+  const at = body.indexOf(pkg.taglineSource);
+  if (at < 0 || body.slice(0, at).trim() !== '') return body;
+  return body.slice(at + pkg.taglineSource.length).replace(/^[ \t]*\n?[ \t]*/, '');
+}
+
 /** The package overview: a header card (what it is, install, links), cards into the docs, then the README. */
 function overviewPage(pkg, readmeBody, list) {
   const [primary, ...others] = pkg.registries;
   const link = (href, text, cls) => `<a class="ml-btn ${cls}" href="${href}">${text}</a>`;
   const buttons = [
     pkg.download && link(`/packages/${pkg.id}/download/`, 'Download', 'ml-btn-primary'),
-    link(primary.url, registryLabel(primary.url), pkg.download ? 'ml-btn-secondary' : 'ml-btn-primary'),
-    link(repoUrl(pkg.id), 'GitHub', 'ml-btn-secondary'),
+    primary && link(primary.url, registryLabel(primary.url), pkg.download ? 'ml-btn-secondary' : 'ml-btn-primary'),
+    link(repoUrl(pkg.id), 'GitHub', primary || pkg.download ? 'ml-btn-secondary' : 'ml-btn-primary'),
     link(`${repoUrl(pkg.id)}/releases`, 'Releases', 'ml-btn-minimal'),
     link(`${repoUrl(pkg.id)}/blob/main/CHANGELOG.md`, 'Changelog', 'ml-btn-minimal'),
   ].filter(Boolean);
@@ -140,9 +164,7 @@ function overviewPage(pkg, readmeBody, list) {
     '',
     `<div class="ml-pkg"><p class="ml-pkg-eco">${esc(pkg.ecosystem)}</p><p class="ml-pkg-tagline">${esc(pkg.tagline)}</p>`,
     '',
-    '```sh',
-    pkg.install,
-    '```',
+    ...(pkg.install ? ['```sh', pkg.install, '```'] : ['<p class="ml-also">Not released yet: build it from the GitHub repository.</p>']),
     '',
     `<div class="ml-actions">${buttons.join('')}</div>${also}</div>`,
     '',
