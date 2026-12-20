@@ -3,9 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Nightly, to pick up docs merged in the package repositories and new design-tokens releases.
+  # Hourly, to pick up new package repositories, docs merged in them and new releases on NuGet, npm and pub.dev.
+  # It only builds and deploys when something changed since the live site was built (see the fingerprint step).
   schedule:
-    - cron: '17 2 * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
   # A package repository can trigger a rebuild right away (POST /repos/masonlab-one/masonlab-one.github.io/dispatches).
   repository_dispatch:
@@ -21,6 +22,8 @@ concurrency:
 jobs:
   site:
     runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.fingerprint.outputs.changed }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -28,18 +31,33 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Import docs from the package repositories and the latest design-tokens release
+      - name: Find the packages, import their docs and the latest design-tokens release
         run: npm run import
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - run: npm run build
-      - if: github.event_name != 'pull_request'
+      - name: Compare with the live site
+        id: fingerprint
+        env:
+          EVENT: ${{ github.event_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          node scripts/fingerprint.mjs "$COMMIT" > public/build-fingerprint.txt
+          live=$(curl -fsSL --max-time 20 https://docs.masonlab.one/build-fingerprint.txt || true)
+          if [ "$EVENT" = schedule ] && [ "$live" = "$(cat public/build-fingerprint.txt)" ]; then
+            echo "Nothing changed since the live site was built; skipping the build."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.fingerprint.outputs.changed == 'true'
+        run: npm run build
+      - if: github.event_name != 'pull_request' && steps.fingerprint.outputs.changed == 'true'
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && needs.site.outputs.changed == 'true'
     needs: site
     runs-on: ubuntu-latest
     permissions:

@@ -2,9 +2,11 @@
 // Every package as a card, grouped by ecosystem (.NET first). Used on the home page and on /packages/.
 import { packages } from '../data/packages.mjs';
 
-// Few groups with many cards read better than many groups with one card each.
-const group = (p: { ecosystem: string }) => (p.ecosystem.includes('.NET') ? '.NET' : 'Angular and Flutter');
-const ecosystems = [...new Set(packages.map(group))];
+// Few groups with many cards read better than many groups with one card each: .NET, then everything else together.
+const others = [...new Set(packages.filter((p) => !p.ecosystem.includes('.NET')).map((p) => p.ecosystem))];
+const otherLabel = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : (others[0] ?? '');
+const group = (p: { ecosystem: string }) => (p.ecosystem.includes('.NET') ? '.NET' : otherLabel);
+const ecosystems = [...new Set(packages.map(group))].sort((a, b) => (a === '.NET' ? -1 : b === '.NET' ? 1 : 0));
 ---
 
 {
@@ -19,7 +21,7 @@ const ecosystems = [...new Set(packages.map(group))];
               <span class="ml-pcard-eco">{pkg.ecosystem}</span>
               <strong>{pkg.title}</strong>
               <span class="ml-pcard-text">{pkg.tagline}</span>
-              <code class="ml-pcard-install">{pkg.install}</code>
+              {pkg.install ? <code class="ml-pcard-install">{pkg.install}</code> : <span class="ml-pcard-eco">Not released yet</span>}
             </a>
           ))}
       </div>
