@@ -42,7 +42,7 @@ for (const repo of await listRepositories(org, root)) {
   const repoDir = locateRepo(repo.name);
   const pkg = await describePackage(repo, repoDir, root);
   if (!pkg) {
-    summary.push(`${repo.name}: skipped, no README.md yet`);
+    summary.push(`${repo.name}: skipped, no README.md, or neither a package nor docs/`);
     continue;
   }
   packages.push(pkg);

@@ -1,7 +1,8 @@
 // Finds the packages the site lists, so no one keeps a list by hand.
 //
 // Every public repository of the organization is listed, except forks, archived repositories, this site's own
-// repository, and any repository with the topic `docs-site-exclude`. A repository shows up once it has a README.md.
+// repository, and any repository with the topic `docs-site-exclude`. A repository shows up once it has a README.md and
+// either a package manifest or a docs/ folder, so helper repositories (a Homebrew tap, a Scoop bucket) stay out.
 // Everything on its cards and overview page comes from the repository itself:
 //
 // - title:      the README's first "# Heading"
@@ -60,12 +61,13 @@ async function github(path) {
   return response.json();
 }
 
-/** The site's entry for one repository, or null when it has no README.md yet. */
+/** The site's entry for one repository, or null when it has no README.md yet, or neither a package nor docs/. */
 export async function describePackage(repo, repoDir, siteRoot) {
   const readmePath = join(repoDir, 'README.md');
   if (!existsSync(readmePath)) return null;
   const readme = readFileSync(readmePath, 'utf8').replace(/\r\n/g, '\n');
   const manifests = readManifests(repoDir);
+  if (!manifests.length && !existsSync(join(repoDir, 'docs'))) return null;
   const published = await Promise.all(manifests.map(async (m) => ((await isPublished(m)) ? m : null)));
   const registries = order(published.filter(Boolean), readmeTitle(readme));
   const title = readmeTitle(readme) ?? registries[0]?.id ?? repo.name;
