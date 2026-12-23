@@ -8,7 +8,8 @@ import { join } from 'node:path';
 export const org = 'masonlab-one';
 
 /** @typedef {{ name: string, url: string }} Registry */
-/** @typedef {{ id: string, title: string, tagline: string, ecosystem: string, install: string | null, download: boolean, registries: Registry[] }} Package */
+/** @typedef {{ title: string, tagline: string, ecosystem: string, install: string, registries: Registry[] }} Variant One card: the packages of a repository that install from one ecosystem. */
+/** @typedef {{ id: string, title: string, tagline: string, ecosystem: string, install: string | null, download: boolean, registries: Registry[], variants: Variant[] }} Package */
 
 // Read from the project folder rather than next to this module: Astro bundles this file into dist/ for the build.
 const file = join(process.cwd(), 'src/data/packages.json');
@@ -19,7 +20,7 @@ export const packages = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')
 export const repoUrl = (id) => `https://github.com/${org}/${id}`;
 
 export const registryLabel = (url) =>
-  url.includes('nuget.org') ? 'NuGet' : url.includes('npmjs.com') ? 'npm' : url.includes('pub.dev') ? 'pub.dev' : 'Registry';
+  url.includes('nuget.org') ? 'NuGet' : url.includes('npmjs.com') ? 'npm' : url.includes('pub.dev') ? 'pub.dev' : url.includes('pypi.org') ? 'PyPI' : 'Registry';
 
 // The signed apt/dnf repository that the design-tokens release workflow keeps on that repository's gh-pages branch.
 // GitHub serves every project Pages site of the org under this site's custom domain. Change this together with
