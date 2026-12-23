@@ -14,6 +14,23 @@ const family = (eco: string) => families.find((f) => f.test(eco))?.name ?? 'More
 const cards = packages.flatMap((pkg) =>
   (pkg.variants?.length ? pkg.variants : [{ ...pkg, install: pkg.install ?? '' }]).map((v) => ({ id: pkg.id, ...v, family: family(v.ecosystem) })),
 );
+// Short names of a card's other packages: the main package's name taken off the front ("MasonLab.DataPort.Csv" -> "Csv").
+const short = (main: string, id: string) => {
+  if (main.startsWith(id)) return id; // e.g. the library next to its tool: keep its full name
+  // Longest prefix of the main name, ending at a separator, that the other name also starts with.
+  const parts = `${main}.`.split(/(?<=[./_-])/);
+  for (let n = parts.length; n > 0; n--) {
+    const prefix = parts.slice(0, n).join('');
+    if (id.startsWith(prefix) && id.length > prefix.length) return id.slice(prefix.length);
+  }
+  return id;
+};
+const alsoLine = (registries: { name: string }[]) => {
+  const [main, ...rest] = registries.map((r) => r.name);
+  if (!rest.length) return '';
+  const names = rest.map((id) => short(main, id));
+  return names.length > 5 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : names.join(', ');
+};
 const groups = [...families.map((f) => f.name), 'More'].filter((name) => cards.some((c) => c.family === name));
 ---
 
@@ -29,6 +46,7 @@ const groups = [...families.map((f) => f.name), 'More'].filter((name) => cards.s
               <span class="ml-pcard-eco">{c.ecosystem}</span>
               <strong>{c.title}</strong>
               <span class="ml-pcard-text">{c.tagline}</span>
+              {alsoLine(c.registries ?? []) && <span class="ml-pcard-also">Also: {alsoLine(c.registries ?? [])}</span>}
               {c.install ? <code class="ml-pcard-install">{c.install}</code> : <span class="ml-pcard-eco">Not released yet</span>}
             </a>
           ))}
@@ -88,6 +106,10 @@ const groups = [...families.map((f) => f.name), 'More'].filter((name) => cards.s
   }
   .ml-pcard-text {
     flex: 1;
+  }
+  .ml-pcard-also {
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
   }
   .ml-pcard-install {
     margin-top: 0.25rem;
