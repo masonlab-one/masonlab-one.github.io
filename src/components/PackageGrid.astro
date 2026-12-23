@@ -1,27 +1,35 @@
 ---
-// Every package as a card, grouped by ecosystem (.NET first). Used on the home page and on /packages/.
+// One card per package and ecosystem, grouped by language family (.NET first). A repository that ships to several
+// ecosystems (a .NET library with npm and Python clients) gets a card in each group, all opening its docs.
+// Used on the home page and on /packages/.
 import { packages } from '../data/packages.mjs';
 
-// Few groups with many cards read better than many groups with one card each: .NET, then everything else together.
-const others = [...new Set(packages.filter((p) => !p.ecosystem.includes('.NET')).map((p) => p.ecosystem))];
-const otherLabel = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : (others[0] ?? '');
-const group = (p: { ecosystem: string }) => (p.ecosystem.includes('.NET') ? '.NET' : otherLabel);
-const ecosystems = [...new Set(packages.map(group))].sort((a, b) => (a === '.NET' ? -1 : b === '.NET' ? 1 : 0));
+const families = [
+  { name: '.NET', test: (eco: string) => eco.includes('.NET') },
+  { name: 'JavaScript and TypeScript', test: (eco: string) => /Angular|React|Vue|JavaScript|TypeScript|npm/.test(eco) },
+  { name: 'Flutter and Dart', test: (eco: string) => /Flutter|Dart/.test(eco) },
+  { name: 'Python', test: (eco: string) => eco === 'Python' },
+];
+const family = (eco: string) => families.find((f) => f.test(eco))?.name ?? 'More';
+const cards = packages.flatMap((pkg) =>
+  (pkg.variants?.length ? pkg.variants : [{ ...pkg, install: pkg.install ?? '' }]).map((v) => ({ id: pkg.id, ...v, family: family(v.ecosystem) })),
+);
+const groups = [...families.map((f) => f.name), 'More'].filter((name) => cards.some((c) => c.family === name));
 ---
 
 {
-  ecosystems.map((eco) => (
+  groups.map((name) => (
     <section class="ml-eco-group">
-      <h2 class="ml-eco-title">{eco}</h2>
+      <h2 class="ml-eco-title">{name}</h2>
       <div class="ml-grid">
-        {packages
-          .filter((p) => group(p) === eco)
-          .map((pkg) => (
-            <a class="ml-pcard" href={`/packages/${pkg.id}/`}>
-              <span class="ml-pcard-eco">{pkg.ecosystem}</span>
-              <strong>{pkg.title}</strong>
-              <span class="ml-pcard-text">{pkg.tagline}</span>
-              {pkg.install ? <code class="ml-pcard-install">{pkg.install}</code> : <span class="ml-pcard-eco">Not released yet</span>}
+        {cards
+          .filter((c) => c.family === name)
+          .map((c) => (
+            <a class="ml-pcard" href={`/packages/${c.id}/`}>
+              <span class="ml-pcard-eco">{c.ecosystem}</span>
+              <strong>{c.title}</strong>
+              <span class="ml-pcard-text">{c.tagline}</span>
+              {c.install ? <code class="ml-pcard-install">{c.install}</code> : <span class="ml-pcard-eco">Not released yet</span>}
             </a>
           ))}
       </div>

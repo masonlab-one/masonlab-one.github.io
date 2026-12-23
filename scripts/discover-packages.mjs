@@ -7,8 +7,10 @@
 //
 // - title:      the README's first "# Heading"
 // - tagline:    the README's first sentence (the repository description when that sentence is long or missing)
-// - registries: the package manifests in the repository (*.csproj, package.json, pubspec.yaml) that are published on
-//               NuGet, npm or pub.dev; an unreleased package gets none
+// - registries: the package manifests in the repository (*.csproj, package.json, pubspec.yaml, pyproject.toml) that are
+//               published on NuGet, npm, pub.dev or PyPI; an unreleased package gets none
+// - variants:   one card per ecosystem the repository ships to (.NET, Angular, JavaScript, Flutter, Python, ...), so a
+//               repository with an npm or Python client next to its .NET packages shows each of them
 // - install:    the README's own install command for the main package, or the registry's usual one
 // - ecosystem:  from the registry and the manifest (.NET, CLI and .NET, Angular, Flutter, ...)
 // - download:   true when the site has a hand-written src/content/docs/packages/<id>/download.mdx
@@ -73,16 +75,33 @@ export async function describePackage(repo, repoDir, siteRoot) {
   const title = readmeTitle(readme) ?? registries[0]?.id ?? repo.name;
   const first = firstSentence(readme);
   const tagline = first && first.plain.length <= 220 ? first.plain : (repo.description ?? first?.plain ?? '');
+  const variants = groupByEcosystem(registries).map((group, i) => ({
+    title: i === 0 ? title : group[0].id,
+    tagline: i === 0 ? tagline : (group[0].description ?? tagline),
+    ecosystem: ecosystem(group, repo.language),
+    install: readmeInstall(readme, group[0].id) ?? defaultInstall(group[0]),
+    registries: group.map((m) => ({ name: m.id, url: registryUrl(m) })),
+  }));
   return {
     id: repo.name,
     title,
     tagline,
     taglineSource: tagline === first?.plain ? first.raw : null,
-    ecosystem: ecosystem(registries.length ? registries : order(manifests, readmeTitle(readme)), repo.language),
-    install: registries.length ? (readmeInstall(readme, registries[0].id) ?? defaultInstall(registries[0])) : null,
+    ecosystem: variants[0]?.ecosystem ?? ecosystem(order(manifests, readmeTitle(readme)), repo.language),
+    install: variants[0]?.install ?? null,
     download: existsSync(join(siteRoot, 'src/content/docs/packages', repo.name, 'download.mdx')),
-    registries: registries.map((m) => ({ name: m.id, url: registryUrl(m) })),
+    registries: variants.flatMap((v) => v.registries),
+    variants,
   };
+}
+
+/** The published packages split by the ecosystem a developer installs them from, main package's group first. NuGet
+ *  packages stay together (a tool and its library are one product); npm and pub.dev split by framework. */
+function groupByEcosystem(registries) {
+  const key = (m) => (m.registry === 'nuget' ? 'nuget' : `${m.registry}:${m.framework ?? ''}`);
+  const groups = new Map();
+  for (const m of registries) groups.set(key(m), [...(groups.get(key(m)) ?? []), m]);
+  return [...groups.values()];
 }
 
 // ---- README ------------------------------------------------------------------------------------------------------
@@ -118,7 +137,7 @@ function firstSentence(readme) {
 
 /** The README's install command for the main package: the first command line in a code block that names it. */
 function readmeInstall(readme, id) {
-  const verbs = /^(dotnet (add( \S+)? package|tool install)|npm (install|i)|pnpm add|yarn add|bun add|flutter pub add|dart pub add)\b/;
+  const verbs = /^(dotnet (add( \S+)? package|tool install)|npm (install|i)|pnpm add|yarn add|bun add|flutter pub add|dart pub add|pip install|uv (pip install|add)|poetry add)\b/;
   let inFence = false;
   for (const line of readme.split('\n')) {
     if (/^\s*(```|~~~)/.test(line)) {
@@ -146,7 +165,7 @@ function plain(s) {
 /** Folders whose manifests are never shipped packages. */
 const notShipped = /(^|\/)(tests?|samples?|examples?|example|benchmarks?|demo|docs|tools|kit|node_modules|\.github)\//i;
 
-/** Package manifests in the repository: { registry: 'nuget' | 'npm' | 'pub', id, tool?, framework? }. */
+/** Package manifests in the repository: { registry: 'nuget' | 'npm' | 'pub' | 'pypi', id, tool?, framework?, description? }. */
 function readManifests(repoDir) {
   const files = listFiles(repoDir).filter((f) => !notShipped.test(f));
   const manifests = [];
@@ -161,12 +180,19 @@ function readManifests(repoDir) {
       if (!json?.name || json.private) continue;
       const deps = { ...json.peerDependencies, ...json.dependencies };
       const framework = deps['@angular/core'] ? 'Angular' : deps.react ? 'React' : deps.vue ? 'Vue' : null;
-      manifests.push({ registry: 'npm', id: json.name, framework });
+      manifests.push({ registry: 'npm', id: json.name, framework, description: json.description });
     } else if (file.split('/').pop() === 'pubspec.yaml') {
       const yaml = readAt(repoDir, file);
       const id = /^name:\s*([\w]+)\s*$/m.exec(yaml)?.[1];
       if (!id || /^publish_to:\s*['"]?none/m.test(yaml)) continue;
-      manifests.push({ registry: 'pub', id, framework: /^\s+flutter:\s*\n\s+sdk:\s*flutter/m.test(yaml) ? 'Flutter' : 'Dart' });
+      const description = /^description:\s*['"]?(.+?)['"]?\s*$/m.exec(yaml)?.[1];
+      manifests.push({ registry: 'pub', id, description, framework: /^\s+flutter:\s*\n\s+sdk:\s*flutter/m.test(yaml) ? 'Flutter' : 'Dart' });
+    } else if (file.split('/').pop() === 'pyproject.toml') {
+      const project = /^\[project\]\s*\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(readAt(repoDir, file))?.[1] ?? '';
+      const id = /^name\s*=\s*["']([^"']+)["']/m.exec(project)?.[1];
+      if (!id) continue;
+      const description = /^description\s*=\s*["']([^"']+)["']/m.exec(project)?.[1];
+      manifests.push({ registry: 'pypi', id, description, framework: 'Python' });
     }
   }
   return manifests;
@@ -201,6 +227,7 @@ async function isPublished(m) {
     nuget: `https://api.nuget.org/v3-flatcontainer/${m.id.toLowerCase()}/index.json`,
     npm: `https://registry.npmjs.org/${m.id.replace('/', '%2f')}`,
     pub: `https://pub.dev/api/packages/${m.id}`,
+    pypi: `https://pypi.org/pypi/${m.id}/json`,
   }[m.registry];
   try {
     const response = await fetch(url, { headers: { 'user-agent': 'masonlab-site' } });
@@ -226,22 +253,24 @@ function registryUrl(m) {
     nuget: `https://www.nuget.org/packages/${m.id}`,
     npm: `https://www.npmjs.com/package/${m.id}`,
     pub: `https://pub.dev/packages/${m.id}`,
+    pypi: `https://pypi.org/project/${m.id}/`,
   }[m.registry];
 }
 
 function defaultInstall(m) {
   if (m.registry === 'nuget') return m.tool ? `dotnet tool install --global ${m.id}` : `dotnet add package ${m.id}`;
   if (m.registry === 'npm') return `npm install ${m.id}`;
+  if (m.registry === 'pypi') return `pip install ${m.id}`;
   return m.framework === 'Flutter' ? `flutter pub add ${m.id}` : `dart pub add ${m.id}`;
 }
 
 function ecosystem(registries, language) {
   const main = registries[0];
-  if (!main) return { 'C#': '.NET', 'F#': '.NET', TypeScript: 'TypeScript', JavaScript: 'JavaScript', Dart: 'Dart' }[language] ?? language ?? 'Source';
+  if (!main) return { 'C#': '.NET', 'F#': '.NET', TypeScript: 'TypeScript', JavaScript: 'JavaScript', Dart: 'Dart', Python: 'Python' }[language] ?? language ?? 'Source';
   if (main.registry === 'nuget') {
     if (!main.tool) return '.NET';
     return registries.some((m) => m.registry === 'nuget' && !m.tool) ? 'CLI and .NET' : '.NET tool';
   }
-  if (main.registry === 'npm') return main.framework ?? 'npm';
+  if (main.registry === 'npm') return main.framework ?? 'JavaScript';
   return main.framework;
 }

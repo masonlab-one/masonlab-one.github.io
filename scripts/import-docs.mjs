@@ -138,9 +138,12 @@ function overviewPage(pkg, readmeBody, list) {
     link(`${repoUrl(pkg.id)}/releases`, 'Releases', 'ml-btn-minimal'),
     link(`${repoUrl(pkg.id)}/blob/main/CHANGELOG.md`, 'Changelog', 'ml-btn-minimal'),
   ].filter(Boolean);
-  const also = others.length
-    ? `<p class="ml-also">Also on ${registryLabel(primary.url)}: ${others.map((r) => `<a href="${r.url}"><code>${esc(r.name)}</code></a>`).join(', ')}</p>`
-    : '';
+  // Every other package, grouped by registry: "Also on NuGet: a, b. On npm: c."
+  const byRegistry = new Map();
+  for (const r of others) byRegistry.set(registryLabel(r.url), [...(byRegistry.get(registryLabel(r.url)) ?? []), r]);
+  const also = [...byRegistry]
+    .map(([label, list], i) => `${i === 0 ? 'Also on' : 'On'} ${label}: ${list.map((r) => `<a href="${r.url}"><code>${esc(r.name)}</code></a>`).join(', ')}.`)
+    .join(' ');
   const byKind = (kind) => list.filter((p) => p.kind === kind).sort((a, b) => a.order - b.order);
   const first = (kind, slugPart) => byKind(kind).find((p) => !slugPart || p.slug.endsWith(slugPart)) ?? byKind(kind)[0];
   const cards = [
@@ -164,15 +167,22 @@ function overviewPage(pkg, readmeBody, list) {
     '',
     `<div class="ml-pkg"><p class="ml-pkg-eco">${esc(pkg.ecosystem)}</p><p class="ml-pkg-tagline">${esc(pkg.tagline)}</p>`,
     '',
-    ...(pkg.install ? ['```sh', pkg.install, '```'] : ['<p class="ml-also">Not released yet: build it from the GitHub repository.</p>']),
+    ...(pkg.install ? ['```sh', ...installLines(pkg), '```'] : ['<p class="ml-also">Not released yet: build it from the GitHub repository.</p>']),
     '',
-    `<div class="ml-actions">${buttons.join('')}</div>${also}</div>`,
+    `<div class="ml-actions">${buttons.join('')}</div>${also ? `<p class="ml-also">${also}</p>` : ''}</div>`,
     '',
     cardHtml,
     '',
     readmeBody || '',
     '',
   ].join('\n');
+}
+
+/** One install command per ecosystem, each under a comment naming it when there is more than one. */
+function installLines(pkg) {
+  const variants = pkg.variants ?? [];
+  if (variants.length < 2) return [pkg.install];
+  return variants.flatMap((v, i) => [...(i ? [''] : []), `# ${v.ecosystem}`, v.install]);
 }
 
 function esc(s) {
