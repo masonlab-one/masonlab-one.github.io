@@ -1,6 +1,6 @@
 ---
-// One card per package and ecosystem, grouped by language family (.NET first). A repository that ships to several
-// ecosystems (a .NET library with npm and Python clients) gets a card in each group, all opening its docs.
+// One card per package, grouped by language family (.NET first). A repository that ships to several ecosystems (a
+// .NET library with npm and Python clients) has a package, with its own docs, for each.
 // Used on the home page and on /packages/.
 import { packages } from '../data/packages.mjs';
 
@@ -11,9 +11,7 @@ const families = [
   { name: 'Python', test: (eco: string) => eco === 'Python' },
 ];
 const family = (eco: string) => families.find((f) => f.test(eco))?.name ?? 'More';
-const cards = packages.flatMap((pkg) =>
-  (pkg.variants?.length ? pkg.variants : [{ ...pkg, install: pkg.install ?? '' }]).map((v) => ({ id: pkg.id, ...v, family: family(v.ecosystem) })),
-);
+const cards = packages.map((pkg) => ({ ...pkg, family: family(pkg.ecosystem) }));
 // Short names of a card's other packages: the main package's name taken off the front ("MasonLab.DataPort.Csv" -> "Csv").
 const short = (main: string, id: string) => {
   if (main.startsWith(id)) return id; // e.g. the library next to its tool: keep its full name
