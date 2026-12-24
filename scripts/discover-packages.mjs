@@ -17,7 +17,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 
 export const excludeTopic = 'docs-site-exclude';
 
@@ -72,15 +72,23 @@ export async function describePackage(repo, repoDir, siteRoot) {
   if (!manifests.length && !existsSync(join(repoDir, 'docs'))) return null;
   const published = await Promise.all(manifests.map(async (m) => ((await isPublished(m)) ? m : null)));
   const registries = order(published.filter(Boolean), readmeTitle(readme));
-  const title = readmeTitle(readme) ?? registries[0]?.id ?? repo.name;
+  // Every package is listed under its package id ("MasonLab.DataPort", "@masonlab/vault"), the name people install;
+  // the README heading is used only when it is one of those ids, or when nothing is published yet.
+  const heading = readmeTitle(readme);
+  const title = registries.some((m) => m.id === heading) ? heading : (registries[0]?.id ?? heading ?? repo.name);
   const first = firstSentence(readme);
-  const tagline = first && first.plain.length <= 220 ? first.plain : (repo.description ?? first?.plain ?? '');
+  const tagline = sentence(first && first.plain.length <= 220 ? first.plain : (repo.description ?? first?.plain ?? ''));
   const variants = groupByEcosystem(registries).map((group, i) => ({
+    // Where the main package of the group lives, so its docs/<dir>/ pages and its own README can be found.
+    dir: group[0].path.includes('/') ? group[0].path.split('/')[0] : null,
+    readme: readmeNextTo(repoDir, group[0].path),
     title: i === 0 ? title : group[0].id,
-    tagline: i === 0 ? tagline : (group[0].description ?? tagline),
+    tagline: i === 0 ? tagline : sentence(group[0].description ?? tagline),
     ecosystem: ecosystem(group, repo.language),
     install: readmeInstall(readme, group[0].id) ?? defaultInstall(group[0]),
     registries: group.map((m) => ({ name: m.id, url: registryUrl(m) })),
+    // A command-line tool: its reference page documents commands, so it is called "Reference", not "API reference".
+    tool: group.some((m) => m.tool),
   }));
   return {
     id: repo.name,
@@ -93,6 +101,14 @@ export async function describePackage(repo, repoDir, siteRoot) {
     registries: variants.flatMap((v) => v.registries),
     variants,
   };
+}
+
+/** The README.md in the folder of a package's manifest, when that folder is not the repository root. */
+function readmeNextTo(repoDir, manifestPath) {
+  const dir = posix.dirname(manifestPath);
+  if (dir === '.') return null;
+  const path = `${dir}/README.md`;
+  return listFiles(repoDir).includes(path) ? path : null;
 }
 
 /** The published packages split by the ecosystem a developer installs them from, main package's group first. NuGet
@@ -174,28 +190,34 @@ function readManifests(repoDir) {
       const xml = readAt(repoDir, file);
       if (/<IsPackable>\s*false\s*</i.test(xml) || /<IsTestProject>\s*true\s*</i.test(xml)) continue;
       const id = /<PackageId>\s*([^<\s]+)\s*</.exec(xml)?.[1] ?? file.split('/').pop().replace(/\.csproj$/, '');
-      manifests.push({ registry: 'nuget', id, tool: /<PackAsTool>\s*true\s*</i.test(xml) });
+      manifests.push({ registry: 'nuget', id, path: file, tool: /<PackAsTool>\s*true\s*</i.test(xml) });
     } else if (file.split('/').pop() === 'package.json') {
       const json = safeJson(readAt(repoDir, file));
       if (!json?.name || json.private) continue;
       const deps = { ...json.peerDependencies, ...json.dependencies };
       const framework = deps['@angular/core'] ? 'Angular' : deps.react ? 'React' : deps.vue ? 'Vue' : null;
-      manifests.push({ registry: 'npm', id: json.name, framework, description: json.description });
+      manifests.push({ registry: 'npm', id: json.name, path: file, framework, description: json.description, tool: Boolean(json.bin) });
     } else if (file.split('/').pop() === 'pubspec.yaml') {
       const yaml = readAt(repoDir, file);
       const id = /^name:\s*([\w]+)\s*$/m.exec(yaml)?.[1];
       if (!id || /^publish_to:\s*['"]?none/m.test(yaml)) continue;
       const description = /^description:\s*['"]?(.+?)['"]?\s*$/m.exec(yaml)?.[1];
-      manifests.push({ registry: 'pub', id, description, framework: /^\s+flutter:\s*\n\s+sdk:\s*flutter/m.test(yaml) ? 'Flutter' : 'Dart' });
+      manifests.push({ registry: 'pub', id, path: file, description, framework: /^\s+flutter:\s*\n\s+sdk:\s*flutter/m.test(yaml) ? 'Flutter' : 'Dart' });
     } else if (file.split('/').pop() === 'pyproject.toml') {
       const project = /^\[project\]\s*\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(readAt(repoDir, file))?.[1] ?? '';
       const id = /^name\s*=\s*["']([^"']+)["']/m.exec(project)?.[1];
       if (!id) continue;
       const description = /^description\s*=\s*["']([^"']+)["']/m.exec(project)?.[1];
-      manifests.push({ registry: 'pypi', id, description, framework: 'Python' });
+      manifests.push({ registry: 'pypi', id, path: file, description, framework: 'Python' });
     }
   }
   return manifests;
+}
+
+/** A tagline ends like a sentence, whichever source it came from (a repository description often has no full stop). */
+function sentence(text) {
+  const t = text.trim();
+  return !t || /[.!?]$/.test(t) ? t : `${t}.`;
 }
 
 /** Every file in the repository's main branch, also in a sparse clone (the tree is there; contents load on demand). */
@@ -207,7 +229,7 @@ function listFiles(repoDir) {
   }
 }
 
-function readAt(repoDir, file) {
+export function readAt(repoDir, file) {
   const onDisk = join(repoDir, file);
   if (existsSync(onDisk)) return readFileSync(onDisk, 'utf8');
   return execFileSync('git', ['-C', repoDir, 'show', `HEAD:${file}`], { encoding: 'utf8' });

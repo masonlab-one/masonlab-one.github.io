@@ -7,5 +7,6 @@ dist/
 !/src/content/docs/packages/design-tokens/download.mdx
 /src/data/design-tokens-release.json
 /src/data/sidebar.json
+/src/data/redirects.json
 /src/data/packages.json
 /public/build-fingerprint.txt

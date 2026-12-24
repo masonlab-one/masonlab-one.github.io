@@ -1,6 +1,6 @@
 // The packages the site lists. scripts/import-docs.mjs finds them in the organization's repositories before every
 // build (see scripts/discover-packages.mjs) and writes them to packages.json; nothing here is kept by hand.
-// `id` is both the GitHub repository name under masonlab-one and the URL segment under /packages/.
+// `id` is the URL segment under /packages/; `repo` is the GitHub repository name under masonlab-one.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,10 +8,10 @@ import { join } from 'node:path';
 export const org = 'masonlab-one';
 
 /** @typedef {{ name: string, url: string }} Registry */
-/** @typedef {{ title: string, tagline: string, ecosystem: string, install: string, registries: Registry[] }} Variant One card: the packages of a repository that install from one ecosystem. */
-/** @typedef {{ id: string, title: string, tagline: string, ecosystem: string, install: string | null, download: boolean, registries: Registry[], variants: Variant[] }} Package */
+/** @typedef {{ id: string, title: string, ecosystem: string }} Sibling Another package of the same repository. */
+/** @typedef {{ id: string, repo: string, title: string, tagline: string, ecosystem: string, install: string | null, download: boolean, registries: Registry[], dir: string | null, siblings: Sibling[] }} Package
+ *  One docs section: a repository's main package has the repository name as id; its other packages <repo>-<ecosystem>. */
 
-// Read from the project folder rather than next to this module: Astro bundles this file into dist/ for the build.
 const file = join(process.cwd(), 'src/data/packages.json');
 
 /** @type {Package[]} Newest repository first. Empty until `npm run import` has run. */

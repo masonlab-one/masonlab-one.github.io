@@ -10,7 +10,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const inputs = ['src/content/docs/packages', 'src/data/packages.json', 'src/data/sidebar.json', 'src/data/design-tokens-release.json'];
+const inputs = ['src/content/docs/packages', 'src/data/packages.json', 'src/data/sidebar.json', 'src/data/redirects.json', 'src/data/design-tokens-release.json'];
 
 const hash = createHash('sha256').update(`commit ${process.argv[2] ?? ''}\n`);
 for (const file of inputs.flatMap((p) => walk(join(root, p))).sort()) {

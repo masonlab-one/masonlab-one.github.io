@@ -7,9 +7,12 @@ import { org, packages } from './src/data/packages.mjs';
 
 // Written by scripts/import-docs.mjs: per package, the Get started / Guides / Reference groups in reading order.
 const groups = existsSync('./src/data/sidebar.json') ? JSON.parse(readFileSync('./src/data/sidebar.json', 'utf8')) : {};
+// Written by scripts/import-docs.mjs: old page URL -> new one, for pages that moved to another package's section.
+const redirects = existsSync('./src/data/redirects.json') ? JSON.parse(readFileSync('./src/data/redirects.json', 'utf8')) : {};
 
 export default defineConfig({
   site: 'https://docs.masonlab.one',
+  redirects,
   integrations: [
     // Must come before Starlight so it sees the mermaid code fences first.
     mermaid({
