@@ -40,6 +40,8 @@ const metaMarker = '<!-- ml-meta -->';
 const stepsMarker = '<!-- ml-steps -->';
 const kindLabels = { start: 'Get started', guide: 'Guide', reference: 'Reference' };
 const kindRank = { intro: 0, start: 1, guide: 2, reference: 3 };
+/** Troubleshooting always ends a section, also after a reference page shared from the main package. */
+const last = (page) => (page.slug.endsWith('/troubleshooting') ? 1 : 0);
 
 let ctx = { repo: '', urls: new Map() };
 
@@ -80,7 +82,6 @@ for (const repo of await listRepositories(org, root)) {
       if (pageExtensions.has(extname(rel).toLowerCase())) writeFileSync(file, convert(readFileSync(join(docsDir, rel), 'utf8'), rel));
       else cpSync(join(docsDir, rel), file);
     }
-    stepCards(pages, numberSteps(pages), entry);
     // Pages of the main package that this one's readers need too: the ones whose opening lines name it.
     if (entry === entries[0]) mainPages = pages;
     else {
@@ -88,6 +89,9 @@ for (const repo of await listRepositories(org, root)) {
         if (/^(guide|reference)$/.test(page.kind) && page.intro?.includes(entry.title)) pages.push({ ...page, order: 900 + page.order });
       }
     }
+    // Numbered after the shared pages are in, so "Step 2 of 4" counts what the sidebar lists. A shared page keeps the
+    // header of its own section; only this section's pages get theirs written.
+    stepCards(pages, numberSteps(pages), entry);
     const readmePath = entry.readme ?? 'README.md';
     const readmeSource = entry.readme ? readAt(repoDir, entry.readme) : readFileSync(join(repoDir, 'README.md'), 'utf8');
     const readmeBody = convertReadme(readmeSource, posix.dirname(readmePath));
@@ -182,7 +186,7 @@ function slugUrl(id, out) {
 
 /** The sidebar for one package: Get started, Guides, Reference, each in reading order. */
 function sidebarGroups(pkg, list) {
-  const sorted = [...list].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+  const sorted = [...list].sort((a, b) => last(a) - last(b) || a.order - b.order || a.title.localeCompare(b.title));
   const pick = (kind) => sorted.filter((p) => p.kind === kind).map((p) => ({ slug: p.slug, label: p.label ?? p.title }));
   const start = [
     { slug: `packages/${pkg.id}`, label: 'Overview' },
@@ -407,7 +411,10 @@ function readingOrder(docsDir, files) {
 function numberSteps(list) {
   const steps = list
     .filter((p) => p.kind !== 'intro')
-    .sort((a, b) => kindRank[a.kind] - kindRank[b.kind] || a.order - b.order || a.title.localeCompare(b.title));
+    .sort(
+      (a, b) =>
+        kindRank[a.kind] - kindRank[b.kind] || last(a) - last(b) || a.order - b.order || a.title.localeCompare(b.title),
+    );
   const numbers = new Map();
   steps.forEach((page, i) => {
     numbers.set(`/${page.slug}/`, i + 1);
